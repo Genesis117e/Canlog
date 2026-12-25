@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Canlog — Energy Drink Collector & AI Scanner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Space Grotesk', 'sans-serif'],
+          },
+          colors: {
+            vault: {
+              bg: '#09090b',
+              card: '#121216',
+              elevated: '#18181f',
+              border: '#24242e',
+              lime: '#39ff14',
+              cyan: '#00f0ff',
+              purple: '#a855f7',
+              pink: '#ff2e93',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #09090b; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Neon glows */
+    .glow-lime { box-shadow: 0 0 20px rgba(57, 255, 20, 0.25); }
+    .glow-cyan { box-shadow: 0 0 20px rgba(0, 240, 255, 0.22); }
+    .glass {
+      background: rgba(18, 18, 22, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .can-card {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .can-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(57, 255, 20, 0.45);
+      box-shadow: 0 12px 30px -10px rgba(57, 255, 20, 0.15);
+    }
+    @keyframes scanline {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(300%); }
+    }
+    .animate-scanline {
+      animation: scanline 1.6s linear infinite;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="font-sans min-h-screen flex flex-col pb-24 md:pb-10">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 glass border-b border-vault-border">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-2.5 cursor-pointer" onclick="switchTab('wall')">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-vault-lime to-vault-cyan flex items-center justify-center shadow-lg glow-lime">
+          <svg class="w-5 h-5 text-black" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-lg leading-none tracking-tight text-white">
+            CAN<span class="text-vault-lime">LOG</span>
+          </h1>
+          <p class="text-[10px] uppercase tracking-[0.18em] text-zinc-400 font-semibold mt-0.5">
+            All-Brand Can Tracker
+          </p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1 bg-vault-card p-1 rounded-xl border border-vault-border">
+        <button data-nav="wall" onclick="switchTab('wall')" class="nav-btn px-4 py-1.5 rounded-lg text-sm font-semibold transition-all">Wall</button>
+        <button data-nav="wishlist" onclick="switchTab('wishlist')" class="nav-btn px-4 py-1.5 rounded-lg text-sm font-semibold transition-all">Wishlist</button>
+        <button data-nav="stats" onclick="switchTab('stats')" class="nav-btn px-4 py-1.5 rounded-lg text-sm font-semibold transition-all">Stats</button>
+      </nav>
+
+      <!-- Quick Scan CTA -->
+      <button onclick="openScanModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-vault-lime text-black font-bold text-sm hover:brightness-110 active:scale-95 transition-all glow-lime">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+        <span class="hidden sm:inline">Scan Can</span>
+        <span class="sm:hidden">Scan</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5">
+
+    <!-- ==================== WALL TAB ==================== -->
+    <section id="tab-wall" class="space-y-4 animate-fade-in">
+      <!-- Top Summary Banner -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-vault-card via-[#141a18] to-vault-card border border-vault-border rounded-2xl p-4">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+            Digital Wall
+            <span id="wall-count-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-vault-lime/15 text-vault-lime border border-vault-lime/30">0 cans</span>
+          </h2>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">Snap a photo of any can to auto-fill flavor, brand & caffeine specs.</p>
+        </div>
+        <div class="flex items-center gap-4 text-right">
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Total Caffeine</p>
+            <p id="wall-total-mg" class="font-display text-lg font-bold text-vault-cyan">0 mg</p>
+          </div>
+          <div class="w-px h-8 bg-vault-border"></div>
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Unique</p>
+            <p id="wall-unique-count" class="font-display text-lg font-bold text-vault-lime">0</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search & Controls -->
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+          </svg>
+          <input id="search-input" type="text" placeholder="Search brand, flavor, tags..." oninput="renderWall()"
+            class="w-full pl-10 pr-4 py-2.5 bg-vault-card border border-vault-border rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-vault-lime/60 transition-colors" />
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="sugar-free-toggle" onclick="toggleSugarFreeFilter()"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-bold border border-vault-border bg-vault-card text-zinc-300 hover:border-vault-cyan/50 transition-all whitespace-nowrap flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-zinc-600" id="sf-dot"></span>
+            Sugar-Free
+          </button>
+          <select id="sort-select" onchange="renderWall()"
+            class="px-3.5 py-2.5 rounded-xl text-xs font-bold border border-vault-border bg-vault-card text-zinc-200 focus:outline-none focus:border-vault-lime/60 cursor-pointer">
+            <option value="newest">Sort: Newest</option>
+            <option value="rating">Sort: Highest Rated</option>
+            <option value="caffeine">Sort: Most Caffeine</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Brand Filter Chips -->
+      <div id="brand-chips" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Collector Grid -->
+      <div id="wall-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="wall-empty" class="hidden text-center py-16 px-4 bg-vault-card border border-dashed border-vault-border rounded-2xl">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-vault-elevated flex items-center justify-center mb-3">
+          <svg class="w-7 h-7 text-zinc-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+          </svg>
+        </div>
+        <h3 class="font-display text-lg font-bold text-white">No cans match your filters</h3>
+        <p class="text-sm text-zinc-400 mt-1 mb-4">Try clearing your search or scan a new energy drink can.</p>
+        <button onclick="openScanModal()" class="px-4 py-2 rounded-xl bg-vault-lime text-black font-bold text-sm">
+          + Scan a Can
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== WISHLIST TAB ==================== -->
+    <section id="tab-wishlist" class="hidden space-y-4 animate-fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-vault-card via-[#191321] to-vault-card border border-vault-border rounded-2xl p-4">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold text-white flex items-center gap-2">
+            Wishlist Radar
+            <span id="wishlist-count-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-vault-purple/20 text-vault-purple border border-vault-purple/30">0 cans</span>
+          </h2>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">Track rare, regional, or discontinued cans you're hunting down.</p>
+        </div>
+        <button onclick="openScanModal('wishlist')" class="px-4 py-2 rounded-xl bg-vault-purple text-white font-bold text-xs sm:text-sm hover:brightness-110 transition-all">
+          + Add to Wishlist
+        </button>
+      </div>
+
+      <div id="wishlist-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div id="wishlist-empty" class="hidden text-center py-16 px-4 bg-vault-card border border-dashed border-vault-border rounded-2xl">
+        <h3 class="font-display text-lg font-bold text-white">Your wishlist is empty</h3>
+        <p class="text-sm text-zinc-400 mt-1 mb-4">Add limited-edition flavors or imports you want to find next.</p>
+        <button onclick="openScanModal('wishlist')" class="px-4 py-2 rounded-xl bg-vault-purple text-white font-bold text-sm">
+          + Add Wishlist Can
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== STATS TAB ==================== -->
+    <section id="tab-stats" class="hidden space-y-5 animate-fade-in">
+      <div class="bg-gradient-to-r from-vault-card via-[#121a21] to-vault-card border border-vault-border rounded-2xl p-5 flex items-center justify-between gap-4">
+        <div>
+          <p class="text-[11px] uppercase tracking-[0.18em] text-vault-cyan font-bold">Collector Profile</p>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold text-white mt-0.5">Canlog Stats</h2>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-1">Live breakdown of your energy drink collection.</p>
+        </div>
+        <div class="w-12 h-12 rounded-2xl bg-vault-cyan/15 border border-vault-cyan/30 flex items-center justify-center text-vault-cyan">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- KPI Grid -->
+      <div id="stats-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Brand Breakdown Card -->
+      <div class="bg-vault-card border border-vault-border rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="font-display text-lg font-bold text-white">Collection by Brand</h3>
+          <span class="text-xs text-zinc-400">Sorted by total cans</span>
+        </div>
+        <div id="stats-brand-bars" class="space-y-3.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 glass border-t border-vault-border px-2 pb-[env(safe-area-inset-bottom)]">
+    <div class="grid grid-cols-4 items-center h-16">
+      <button data-nav="wall" onclick="switchTab('wall')" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
+        </svg>
+        Wall
+      </button>
+      <button onclick="openScanModal()" class="flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-vault-lime">
+        <div class="w-10 h-10 -mt-5 rounded-2xl bg-vault-lime text-black flex items-center justify-center shadow-lg glow-lime border-2 border-vault-bg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+        </div>
+        Scan
+      </button>
+      <button data-nav="wishlist" onclick="switchTab('wishlist')" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/>
+        </svg>
+        Wishlist
+      </button>
+      <button data-nav="stats" onclick="switchTab('stats')" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+        </svg>
+        Stats
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== SCAN / ADD / EDIT MODAL ==================== -->
+  <div id="scan-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
+    <div class="w-full sm:max-w-xl max-h-[92vh] bg-vault-card border border-vault-border rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-vault-border flex items-center justify-between">
+        <div>
+          <h3 id="scan-modal-title" class="font-display text-lg font-bold text-white">AI Can Scanner</h3>
+          <p class="text-xs text-zinc-400">Snap a photo & Gemini auto-fills the details.</p>
+        </div>
+        <button onclick="closeScanModal()" class="w-8 h-8 rounded-full bg-vault-elevated text-zinc-400 hover:text-white flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- Photo Upload Area -->
+        <div class="relative rounded-2xl border-2 border-dashed border-vault-border bg-vault-bg overflow-hidden">
+          <input id="can-photo-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoSelected(event)" />
+
+          <!-- Upload Prompt -->
+          <label for="can-photo-input" id="photo-upload-prompt" class="flex flex-col items-center justify-center py-8 px-4 cursor-pointer hover:bg-vault-elevated/40 transition-colors">
+            <div class="w-12 h-12 rounded-2xl bg-vault-lime/15 border border-vault-lime/30 text-vault-lime flex items-center justify-center mb-2.5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+              </svg>
+            </div>
+            <p class="text-sm font-bold text-white">Tap to Snap or Upload Photo</p>
+            <p class="text-xs text-zinc-400 mt-0.5">AI automatically detects brand, flavor & caffeine</p>
+          </label>
+
+          <!-- Preview + Scan Overlay -->
+          <div id="photo-preview-wrap" class="hidden relative h-48 flex items-center justify-center bg-black">
+            <img id="photo-preview-img" src="" alt="Can Preview" class="h-full w-full object-contain" />
+            <label for="can-photo-input" class="absolute bottom-2 right-2 px-3 py-1.5 rounded-lg bg-black/75 border border-white/20 text-xs font-semibold text-white cursor-pointer hover:bg-black">
+              Retake
+            </label>
+            <!-- AI Scanning Animation Overlay -->
+            <div id="ai-scanning-overlay" class="hidden absolute inset-0 bg-black/70 backdrop-blur-[2px] flex flex-col items-center justify-center overflow-hidden">
+              <div class="w-full h-1 bg-vault-lime/80 shadow-[0_0_20px_#39ff14] absolute top-0 animate-scanline"></div>
+              <div class="w-8 h-8 border-2 border-vault-lime border-t-transparent rounded-full animate-spin mb-2"></div>
+              <p class="text-xs font-bold uppercase tracking-widest text-vault-lime">Analyzing Can with AI...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Status Banner -->
+        <div id="ai-status-banner" class="hidden text-xs font-semibold px-3.5 py-2.5 rounded-xl border"></div>
+
+        <!-- Vault vs Wishlist Toggle -->
+        <div class="grid grid-cols-2 gap-1.5 p-1 bg-vault-bg rounded-xl border border-vault-border">
+          <button type="button" id="form-type-vault" onclick="setFormStatus('vault')" class="py-2 rounded-lg text-xs font-bold transition-all">
+            Add to Vault
+          </button>
+          <button type="button" id="form-type-wishlist" onclick="setFormStatus('wishlist')" class="py-2 rounded-lg text-xs font-bold transition-all">
+            Add to Wishlist
+          </button>
+        </div>
+
+        <!-- Form Fields -->
+        <form id="can-form" onsubmit="saveCanForm(event)" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Brand *</label>
+              <input id="f-brand" required placeholder="e.g. Ghost, Monster"
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Line / Series</label>
+              <input id="f-line" placeholder="e.g. Ultra, Zero Sugar"
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Flavor Name *</label>
+            <input id="f-flavor" required placeholder="e.g. Sour Patch Kids Redberry"
+              class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Size</label>
+              <input id="f-size" placeholder="16 fl oz"
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Caffeine (mg)</label>
+              <input id="f-caffeine" type="number" min="0" placeholder="200"
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Qty</label>
+              <input id="f-count" type="number" min="1" value="1"
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 items-center">
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Origin / Region</label>
+              <input id="f-origin" placeholder="USA, Japan, UK..."
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+            <div class="pt-4">
+              <label class="flex items-center gap-2.5 cursor-pointer select-none px-3 py-2 rounded-xl bg-vault-bg border border-vault-border">
+                <input id="f-sugar-free" type="checkbox" class="w-4 h-4 accent-[#39ff14]" />
+                <span class="text-xs font-bold text-zinc-200">Sugar Free</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Taste Profile / Tags</label>
+            <input id="f-tags" placeholder="Sweet, Sour, Citrus, Berry (comma separated)"
+              class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Personal Rating</label>
+              <div id="form-stars" class="flex items-center gap-1 mt-1.5">
+                <!-- Interactive stars -->
+              </div>
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Location Found</label>
+              <input id="f-location" placeholder="Gas station, Target..."
+                class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Review Notes</label>
+            <textarea id="f-notes" rows="2" placeholder="What did it taste like?"
+              class="mt-1 w-full px-3 py-2 bg-vault-bg border border-vault-border rounded-xl text-sm text-white focus:outline-none focus:border-vault-lime resize-none"></textarea>
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-vault-lime text-black font-extrabold text-sm tracking-wide hover:brightness-110 active:scale-[0.99] transition-all glow-lime mt-2">
+            Save to Canlog
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CAN DETAIL MODAL ==================== -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm p-0 sm:p-4">
+    <div id="detail-modal-content" class="w-full sm:max-w-lg max-h-[90vh] bg-vault-card border border-vault-border rounded-t-3xl sm:rounded-3xl overflow-hidden flex flex-col shadow-2xl">
+      <!-- Populated dynamically -->
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-vault-elevated border border-vault-lime/50 text-xs font-bold text-white shadow-xl flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-vault-lime"></span>
+    <span id="toast-msg">Saved!</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Helper: Generate crisp neon SVG Can artwork for starter items
+    // =========================================================================
+    function createCanSVG(brand, flavor, color1, color2, accent) {
+      const safeBrand = brand.toUpperCase();
+      const shortFlavor = flavor.length > 18 ? flavor.slice(0, 17) + '…' : flavor;
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300">
+          <defs>
+            <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${color1}"/>
+              <stop offset="100%" stop-color="${color2}"/>
+            </linearGradient>
+            <linearGradient id="canBody" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#09090b" stop-opacity="0.65"/>
+              <stop offset="28%" stop-color="#ffffff" stop-opacity="0.16"/>
+              <stop offset="55%" stop-color="#09090b" stop-opacity="0.05"/>
+              <stop offset="85%" stop-color="#09090b" stop-opacity="0.4"/>
+              <stop offset="100%" stop-color="#000000" stop-opacity="0.75"/>
+            </linearGradient>
+            <linearGradient id="rim" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#52525b"/>
+              <stop offset="50%" stop-color="#e4e4e7"/>
+              <stop offset="100%" stop-color="#3f3f46"/>
+            </linearGradient>
+          </defs>
+          <rect width="240" height="300" fill="#101014"/>
+          <circle cx="120" cy="150" r="95" fill="${accent}" opacity="0.16"/>
+          <!-- Can Top Rim -->
+          <path d="M74 42 L166 42 L159 54 L81 54 Z" fill="url(#rim)"/>
+          <ellipse cx="120" cy="42" rx="46" ry="7" fill="#a1a1aa"/>
+          <ellipse cx="120" cy="41" rx="38" ry="4" fill="#27272a"/>
+          <!-- Can Body -->
+          <rect x="74" y="54" width="92" height="198" rx="4" fill="url(#bg)"/>
+          <rect x="74" y="54" width="92" height="198" rx="4" fill="url(#canBody)"/>
+          <!-- Accent Stripe -->
+          <path d="M74 176 L166 154 L166 168 L74 190 Z" fill="${accent}" opacity="0.9"/>
+          <!-- Brand Text -->
+          <text x="120" y="112" text-anchor="middle" font-family="Inter, sans-serif" font-weight="900" font-size="14" fill="#ffffff" letter-spacing="1.5">${safeBrand}</text>
+          <!-- Bolt Icon -->
+          <path d="M123 122 L112 140 L120 140 L117 155 L129 136 L120 136 Z" fill="${accent}"/>
+          <!-- Flavor Label -->
+          <rect x="82" y="198" width="76" height="22" rx="4" fill="#09090b" opacity="0.72"/>
+          <text x="120" y="213" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="8.5" fill="#f4f4f5">${shortFlavor}</text>
+          <!-- Can Bottom Rim -->
+          <path d="M74 252 L166 252 L159 262 L81 262 Z" fill="url(#rim)"/>
+        </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    // =========================================================================
+    // Initial Starter Data (Pre-loaded Digital Wall + Wishlist)
+    // =========================================================================
+    let cans = [
+      {
+        id: 'c1',
+        brand: 'Ghost',
+        flavor: 'Sour Patch Kids Redberry',
+        line: 'Energy',
+        size: '16 fl oz',
+        caffeineMg: 200,
+        sugarFree: true,
+        origin: 'USA',
+        tags: ['Sour', 'Berry', 'Candy'],
+        rating: 5,
+        location: 'GNC',
+        notes: 'Unreal accuracy to the actual candy. Crisp sour finish.',
+        count: 3,
+        status: 'vault',
+        image: createCanSVG('Ghost', 'Redberry', '#7f1d1d', '#ef4444', '#39ff14'),
+        createdAt: Date.now() - 100000
+      },
+      {
+        id: 'c2',
+        brand: 'Monster',
+        flavor: 'Ultra White',
+        line: 'Zero Ultra',
+        size: '16 fl oz',
+        caffeineMg: 150,
+        sugarFree: true,
+        origin: 'USA',
+        tags: ['Citrus', 'Crisp', 'Classic'],
+        rating: 5,
+        location: 'Gas Station',
+        notes: 'The undisputed daily driver. Light citrus bite.',
+        count: 5,
+        status: 'vault',
+        image: createCanSVG('Monster', 'Ultra White', '#27272a', '#71717a', '#00f0ff'),
+        createdAt: Date.now() - 200000
+      },
+      {
+        id: 'c3',
+        brand: 'Red Bull',
+        flavor: 'Sea Blue Edition (Juneberry)',
+        line: 'Editions',
+        size: '12 fl oz',
+        caffeineMg: 114,
+        sugarFree: false,
+        origin: 'Austria',
+        tags: ['Berry', 'Smooth', 'Sweet'],
+        rating: 4,
+        location: 'Target',
+        notes: 'Tastes like dark cherry meets blueberry soda.',
+        count: 2,
+        status: 'vault',
+        image: createCanSVG('Red Bull', 'Juneberry', '#0c4a6e', '#0284c7', '#38bdf8'),
+        createdAt: Date.now() - 300000
+      },
+      {
+        id: 'c4',
+        brand: 'Celsius',
+        flavor: 'Oasis Vibe',
+        line: 'Live Fit',
+        size: '12 fl oz',
+        caffeineMg: 200,
+        sugarFree: true,
+        origin: 'USA',
+        tags: ['Prickly Pear', 'Lime', 'Refreshing'],
+        rating: 4,
+        location: 'Costco',
+        notes: 'Super clean pre-workout energy with zero crash.',
+        count: 4,
+        status: 'vault',
+        image: createCanSVG('Celsius', 'Oasis Vibe', '#14532d', '#10b981', '#fde047'),
+        createdAt: Date.now() - 400000
+      },
+      {
+        id: 'c5',
+        brand: 'Alani Nu',
+        flavor: "Witch's Brew",
+        line: 'Limited Edition',
+        size: '12 fl oz',
+        caffeineMg: 200,
+        sugarFree: true,
+        origin: 'USA',
+        tags: ['Caramel Apple', 'Seasonal', 'Sweet'],
+        rating: 5,
+        location: 'Walmart',
+        notes: 'Liquid caramel apple sucker. Hard to find off-season!',
+        count: 1,
+        status: 'vault',
+        image: createCanSVG('Alani Nu', "Witch's Brew", '#3b0764', '#6b21a8', '#39ff14'),
+        createdAt: Date.now() - 500000
+      },
+      {
+        id: 'c6',
+        brand: 'C4',
+        flavor: 'Frozen Bombsicle',
+        line: 'Performance Energy',
+        size: '16 fl oz',
+        caffeineMg: 200,
+        sugarFree: true,
+        origin: 'USA',
+        tags: ['Rocket Pop', 'Cherry', 'Blue Raz'],
+        rating: 4,
+        location: 'Supplement Store',
+        notes: 'Classic summer popsicle flavor with a slight beta-alanine tingle.',
+        count: 2,
+        status: 'vault',
+        image: createCanSVG('C4', 'Bombsicle', '#1e3a8a', '#dc2626', '#facc15'),
+        createdAt: Date.now() - 600000
+      },
+      {
+        id: 'w1',
+        brand: 'Monster',
+        flavor: 'Ultra Blue Hawaiian',
+        line: 'Zero Ultra',
+        size: '16 fl oz',
+        caffeineMg: 150,
+        sugarFree: true,
+        origin: 'USA',
+        tags: ['Tropical', 'Pineapple', 'Rare'],
+        rating: 0,
+        location: '',
+        notes: 'Spotted online — need to grab one for the wall.',
+        count: 1,
+        status: 'wishlist',
+        image: createCanSVG('Monster', 'Blue Hawaiian', '#083344', '#06b6d4', '#f472b6'),
+        createdAt: Date.now() - 50000
+      },
+      {
+        id: 'w2',
+        brand: 'Red Bull',
+        flavor: 'Kyoho Grape (Japan)',
+        line: 'Regional Import',
+        size: '250 ml',
+        caffeineMg: 80,
+        sugarFree: false,
+        origin: 'Japan',
+        tags: ['Grape', 'Import', 'Collector'],
+        rating: 0,
+        location: '',
+        notes: 'Japanese exclusive purple can.',
+        count: 1,
+        status: 'wishlist',
+        image: createCanSVG('Red Bull', 'Kyoho Grape', '#2e1065', '#7e22ce', '#e879f9'),
+        createdAt: Date.now() - 150000
+      }
+    ];
+
+    // App UI State
+    let activeTab = 'wall';
+    let selectedBrand = 'All';
+    let sugarFreeOnly = false;
+    let currentFormStatus = 'vault';
+    let currentFormRating = 4;
+    let currentPhotoDataUrl = '';
+    let editingCanId = null;
+
+    const BRAND_CHIPS = ['All', 'Monster', 'Red Bull', 'Ghost', 'Celsius', 'Alani Nu', 'C4', 'Other'];
+
+    // =========================================================================
+    // Toast Notification
+    // =========================================================================
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    // =========================================================================
+    // Navigation
+    // =========================================================================
+    function switchTab(tab) {
+      activeTab = tab;
+      ['wall', 'wishlist', 'stats'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      // Desktop nav styles
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.nav === tab;
+        btn.className = isActive
+          ? 'nav-btn px-4 py-1.5 rounded-lg text-sm font-bold bg-vault-lime text-black transition-all'
+          : 'nav-btn px-4 py-1.5 rounded-lg text-sm font-semibold text-zinc-400 hover:text-white transition-all';
+      });
+      // Mobile nav styles
+      document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+        const isActive = btn.dataset.nav === tab;
+        btn.className = isActive
+          ? 'nav-btn-mobile flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-vault-lime'
+          : 'nav-btn-mobile flex flex-col items-center justify-center gap-1 text-[11px] font-semibold text-zinc-400';
+      });
+
+      if (tab === 'wall') renderWall();
+      if (tab === 'wishlist') renderWishlist();
+      if (tab === 'stats') renderStats();
+    }
+
+    // =========================================================================
+    // Brand Filter Chips & Sugar-Free Toggle
+    // =========================================================================
+    function renderBrandChips() {
+      const container = document.getElementById('brand-chips');
+      container.innerHTML = BRAND_CHIPS.map(brand => {
+        const active = selectedBrand === brand;
+        return `
+          <button onclick="selectBrand('${brand}')"
+            class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all ${
+              active
+                ? 'bg-vault-lime text-black border-vault-lime glow-lime'
+                : 'bg-vault-card text-zinc-300 border-vault-border hover:border-zinc-500'
+            }">
+            ${brand}
+          </button>`;
+      }).join('');
+    }
+
+    function selectBrand(brand) {
+      selectedBrand = brand;
+      renderBrandChips();
+      renderWall();
+    }
+
+    function toggleSugarFreeFilter() {
+      sugarFreeOnly = !sugarFreeOnly;
+      const btn = document.getElementById('sugar-free-toggle');
+      const dot = document.getElementById('sf-dot');
+      if (sugarFreeOnly) {
+        btn.classList.add('border-vault-cyan', 'text-vault-cyan', 'bg-vault-cyan/10');
+        dot.classList.replace('bg-zinc-600', 'bg-vault-cyan');
+      } else {
+        btn.classList.remove('border-vault-cyan', 'text-vault-cyan', 'bg-vault-cyan/10');
+        dot.classList.replace('bg-vault-cyan', 'bg-zinc-600');
+      }
+      renderWall();
+    }
+
+    // =========================================================================
+    // Render Digital Wall (Vault)
+    // =========================================================================
+    function renderWall() {
+      const vaultCans = cans.filter(c => c.status === 'vault');
+      const totalCount = vaultCans.reduce((sum, c) => sum + (Number(c.count) || 1), 0);
+      const totalMg = vaultCans.reduce((sum, c) => sum + (Number(c.caffeineMg) || 0) * (Number(c.count) || 1), 0);
+
+      document.getElementById('wall-count-badge').textContent = `${totalCount} ${totalCount === 1 ? 'can' : 'cans'}`;
+      document.getElementById('wall-total-mg').textContent = `${totalMg.toLocaleString()} mg`;
+      document.getElementById('wall-unique-count').textContent = vaultCans.length;
+
+      const query = (document.getElementById('search-input').value || '').toLowerCase().trim();
+      const sort = document.getElementById('sort-select').value;
+
+      let filtered = vaultCans.filter(c => {
+        if (sugarFreeOnly && !c.sugarFree) return false;
+        if (selectedBrand !== 'All') {
+          const coreBrands = ['Monster', 'Red Bull', 'Ghost', 'Celsius', 'Alani Nu', 'C4'];
+          if (selectedBrand === 'Other') {
+            if (coreBrands.some(b => c.brand.toLowerCase() === b.toLowerCase())) return false;
+          } else if (c.brand.toLowerCase() !== selectedBrand.toLowerCase()) {
+            return false;
+          }
+        }
+        if (query) {
+          const haystack = `${c.brand} ${c.flavor} ${c.line || ''} ${(c.tags || []).join(' ')}`.toLowerCase();
+          if (!haystack.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (sort === 'rating') filtered.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      else if (sort === 'caffeine') filtered.sort((a, b) => (b.caffeineMg || 0) - (a.caffeineMg || 0));
+      else filtered.sort((a, b) => b.createdAt - a.createdAt);
+
+      const grid = document.getElementById('wall-grid');
+      const empty = document.getElementById('wall-empty');
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = filtered.map(c => `
+        <div onclick="openDetailModal('${c.id}')" class="can-card cursor-pointer bg-vault-card border border-vault-border rounded-2xl overflow-hidden flex flex-col">
+          <div class="relative aspect-[4/5] bg-[#101014] overflow-hidden">
+            <img src="${c.image}" alt="${c.brand} ${c.flavor}" class="w-full h-full object-cover" />
+            <!-- Brand Badge -->
+            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-black/75 backdrop-blur-md border border-white/15 text-[10px] font-extrabold uppercase tracking-wider text-white">
+              ${c.brand}
+            </span>
+            <!-- Count Badge -->
+            <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-vault-lime text-black text-[10px] font-black shadow">
+              ×${c.count || 1}
+            </span>
+            <!-- Sugar Free Pill -->
+            ${c.sugarFree ? `<span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-vault-cyan/20 border border-vault-cyan/40 text-vault-cyan text-[9px] font-bold uppercase tracking-wider backdrop-blur-sm">Zero Sugar</span>` : ''}
+          </div>
+          <div class="p-3 flex-1 flex flex-col justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-sm text-white leading-tight line-clamp-2">${c.flavor}</h3>
+              <p class="text-[11px] text-zinc-400 mt-0.5">${c.line || c.size || 'Energy'}</p>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-vault-border/80">
+              <span class="text-[11px] font-bold text-vault-lime">${c.caffeineMg || 0} mg</span>
+              <span class="text-[11px] text-amber-400 font-bold tracking-tight">${renderStarsText(c.rating)}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderStarsText(rating) {
+      const r = Math.max(0, Math.min(5, Math.round(rating || 0)));
+      return '★'.repeat(r) + '<span class="text-zinc-600">' + '★'.repeat(5 - r) + '</span>';
+    }
+
+    // =========================================================================
+    // Render Wishlist Tab
+    // =========================================================================
+    function renderWishlist() {
+      const list = cans.filter(c => c.status === 'wishlist').sort((a, b) => b.createdAt - a.createdAt);
+      document.getElementById('wishlist-count-badge').textContent = `${list.length} ${list.length === 1 ? 'can' : 'cans'}`;
+
+      const grid = document.getElementById('wishlist-grid');
+      const empty = document.getElementById('wishlist-empty');
+
+      if (list.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = list.map(c => `
+        <div class="bg-vault-card border border-vault-border rounded-2xl p-3 flex gap-3.5 items-center hover:border-vault-purple/50 transition-all">
+          <img onclick="openDetailModal('${c.id}')" src="${c.image}" alt="${c.flavor}" class="w-20 h-24 rounded-xl object-cover bg-black cursor-pointer shrink-0 border border-vault-border" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1.5 mb-1">
+              <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-vault-purple/20 text-vault-purple">${c.brand}</span>
+              <span class="text-[10px] text-zinc-400 font-semibold">${c.origin || ''}</span>
+            </div>
+            <h3 onclick="openDetailModal('${c.id}')" class="font-bold text-sm text-white truncate cursor-pointer hover:text-vault-lime">${c.flavor}</h3>
+            <p class="text-xs text-zinc-400 mt-0.5 truncate">${c.notes || `${c.caffeineMg || 0}mg • ${c.size || '16 oz'}`}</p>
+            <button onclick="moveToVault('${c.id}')" class="mt-2.5 px-3 py-1.5 rounded-lg bg-vault-lime text-black text-[11px] font-extrabold hover:brightness-110 transition-all">
+              Found It! Move to Vault
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function moveToVault(id) {
+      const item = cans.find(c => c.id === id);
+      if (!item) return;
+      item.status = 'vault';
+      item.createdAt = Date.now();
+      showToast(`Moved ${item.brand} ${item.flavor} to Vault!`);
+      renderWishlist();
+      renderWall();
+    }
+
+    // =========================================================================
+    // Render Stats Tab
+    // =========================================================================
+    function renderStats() {
+      const vaultCans = cans.filter(c => c.status === 'vault');
+      const totalCans = vaultCans.reduce((s, c) => s + (Number(c.count) || 1), 0);
+      const uniqueFlavors = vaultCans.length;
+      const totalCaffeine = vaultCans.reduce((s, c) => s + (Number(c.caffeineMg) || 0) * (Number(c.count) || 1), 0);
+      const rated = vaultCans.filter(c => c.rating > 0);
+      const avgRating = rated.length ? (rated.reduce((s, c) => s + c.rating, 0) / rated.length).toFixed(1) : '—';
+
+      const brandMap = {};
+      vaultCans.forEach(c => {
+        brandMap[c.brand] = (brandMap[c.brand] || 0) + (Number(c.count) || 1);
+      });
+      const brandEntries = Object.entries(brandMap).sort((a, b) => b[1] - a[1]);
+      const favBrand = brandEntries[0]?.[0] || '—';
+
+      document.getElementById('stats-kpi-grid').innerHTML = `
+        <div class="bg-vault-card border border-vault-border rounded-2xl p-4">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Total Cans</p>
+          <p class="font-display text-3xl font-bold text-white mt-1">${totalCans}</p>
+          <p class="text-[11px] text-vault-lime font-semibold mt-1">${uniqueFlavors} unique flavors</p>
+        </div>
+        <div class="bg-vault-card border border-vault-border rounded-2xl p-4">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Favorite Brand</p>
+          <p class="font-display text-2xl sm:text-3xl font-bold text-vault-cyan mt-1 truncate">${favBrand}</p>
+          <p class="text-[11px] text-zinc-400 font-semibold mt-1">${brandEntries[0]?.[1] || 0} cans logged</p>
+        </div>
+        <div class="bg-vault-card border border-vault-border rounded-2xl p-4">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Total Caffeine</p>
+          <p class="font-display text-2xl sm:text-3xl font-bold text-vault-lime mt-1">${totalCaffeine.toLocaleString()}</p>
+          <p class="text-[11px] text-zinc-400 font-semibold mt-1">milligrams logged</p>
+        </div>
+        <div class="bg-vault-card border border-vault-border rounded-2xl p-4">
+          <p class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Avg Rating</p>
+          <p class="font-display text-3xl font-bold text-amber-400 mt-1">${avgRating}</p>
+          <p class="text-[11px] text-zinc-400 font-semibold mt-1">out of 5.0 stars</p>
+        </div>
+      `;
+
+      const maxCount = brandEntries[0]?.[1] || 1;
+      const barColors = ['bg-vault-lime', 'bg-vault-cyan', 'bg-vault-purple', 'bg-pink-500', 'bg-amber-400', 'bg-emerald-400'];
+
+      document.getElementById('stats-brand-bars').innerHTML = brandEntries.length
+        ? brandEntries.map(([brand, count], idx) => {
+            const pct = Math.round((count / totalCans) * 100);
+            const widthPct = Math.round((count / maxCount) * 100);
+            const color = barColors[idx % barColors.length];
+            return `
+              <div>
+                <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                  <span class="text-white">${brand}</span>
+                  <span class="text-zinc-400">${count} cans (${pct}%)</span>
+                </div>
+                <div class="h-2.5 w-full bg-vault-bg rounded-full overflow-hidden border border-vault-border">
+                  <div class="h-full ${color} rounded-full transition-all duration-500" style="width: ${widthPct}%"></div>
+                </div>
+              </div>`;
+          }).join('')
+        : `<p class="text-sm text-zinc-400">No cans logged yet. Scan your first can to see stats!</p>`;
+    }
+
+    // =========================================================================
+    // Can Detail Modal
+    // =========================================================================
+    function openDetailModal(id) {
+      const c = cans.find(x => x.id === id);
+      if (!c) return;
+      const modal = document.getElementById('detail-modal');
+      const content = document.getElementById('detail-modal-content');
+
+      content.innerHTML = `
+        <div class="relative h-64 bg-black flex items-center justify-center shrink-0">
+          <img src="${c.image}" alt="${c.flavor}" class="h-full w-full object-contain" />
+          <button onclick="closeDetailModal()" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/70 border border-white/20 text-white flex items-center justify-center hover:bg-black">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+          <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-black/75 border border-white/15 text-xs font-extrabold uppercase tracking-wider text-white">${c.brand}</span>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="font-display text-2xl font-bold text-white leading-tight">${c.flavor}</h2>
+              <p class="text-xs text-zinc-400 font-semibold mt-0.5">${c.line || 'Energy Series'} • ${c.origin || 'Unknown Origin'}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-amber-400 text-sm font-bold">${renderStarsText(c.rating)}</div>
+              <span class="text-[10px] uppercase tracking-wider font-bold ${c.status === 'vault' ? 'text-vault-lime' : 'text-vault-purple'}">${c.status}</span>
+            </div>
+          </div>
+
+          <!-- Spec Chips -->
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-vault-bg border border-vault-border rounded-xl p-2.5 text-center">
+              <p class="text-[10px] text-zinc-400 uppercase font-semibold">Caffeine</p>
+              <p class="text-sm font-extrabold text-vault-lime mt-0.5">${c.caffeineMg || 0} mg</p>
+            </div>
+            <div class="bg-vault-bg border border-vault-border rounded-xl p-2.5 text-center">
+              <p class="text-[10px] text-zinc-400 uppercase font-semibold">Size</p>
+              <p class="text-sm font-extrabold text-white mt-0.5">${c.size || '16 fl oz'}</p>
+            </div>
+            <div class="bg-vault-bg border border-vault-border rounded-xl p-2.5 text-center">
+              <p class="text-[10px] text-zinc-400 uppercase font-semibold">Sugar</p>
+              <p class="text-sm font-extrabold ${c.sugarFree ? 'text-vault-cyan' : 'text-zinc-200'} mt-0.5">${c.sugarFree ? 'Zero' : 'Regular'}</p>
+            </div>
+          </div>
+
+          <!-- Tags -->
+          ${(c.tags && c.tags.length) ? `
+            <div class="flex flex-wrap gap-1.5">
+              ${c.tags.map(t => `<span class="px-2.5 py-1 rounded-full bg-vault-elevated border border-vault-border text-[11px] font-semibold text-zinc-300">#${t.trim()}</span>`).join('')}
+            </div>` : ''}
+
+          <!-- Notes & Location -->
+          <div class="bg-vault-bg border border-vault-border rounded-xl p-3 space-y-1.5">
+            ${c.location ? `<p class="text-xs text-zinc-400"><strong class="text-zinc-200">Found at:</strong> ${c.location}</p>` : ''}
+            <p class="text-xs text-zinc-300">${c.notes || 'No tasting notes added yet.'}</p>
+          </div>
+
+          <!-- Quantity Counter & Actions -->
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2 bg-vault-bg border border-vault-border rounded-xl p-1">
+              <button onclick="adjustCount('${c.id}', -1)" class="w-8 h-8 rounded-lg bg-vault-elevated text-white font-bold hover:bg-zinc-700">-</button>
+              <span class="w-8 text-center text-sm font-extrabold text-white">${c.count || 1}</span>
+              <button onclick="adjustCount('${c.id}', 1)" class="w-8 h-8 rounded-lg bg-vault-elevated text-white font-bold hover:bg-zinc-700">+</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="editCan('${c.id}')" class="px-4 py-2 rounded-xl bg-vault-elevated border border-vault-border text-xs font-bold text-white hover:border-vault-lime">Edit</button>
+              <button onclick="deleteCan('${c.id}')" class="px-4 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-xs font-bold text-red-400 hover:bg-red-500/25">Delete</button>
+            </div>
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+    }
+
+    function adjustCount(id, delta) {
+      const c = cans.find(x => x.id === id);
+      if (!c) return;
+      c.count = Math.max(1, (Number(c.count) || 1) + delta);
+      openDetailModal(id);
+      renderWall();
+      if (activeTab === 'stats') renderStats();
+    }
+
+    function deleteCan(id) {
+      cans = cans.filter(c => c.id !== id);
+      closeDetailModal();
+      showToast('Can removed from vault');
+      renderWall();
+      renderWishlist();
+      if (activeTab === 'stats') renderStats();
+    }
+
+    // =========================================================================
+    // Scan / Add / Edit Modal + Gemini Vision AI Extraction
+    // =========================================================================
+    function renderFormStars() {
+      const wrap = document.getElementById('form-stars');
+      wrap.innerHTML = [1, 2, 3, 4, 5].map(n => `
+        <button type="button" onclick="setFormRating(${n})" class="text-2xl leading-none transition-transform hover:scale-110 ${n <= currentFormRating ? 'text-amber-400' : 'text-zinc-700'}">★</button>
+      `).join('');
+    }
+
+    function setFormRating(n) {
+      currentFormRating = n;
+      renderFormStars();
+    }
+
+    function setFormStatus(status) {
+      currentFormStatus = status;
+      const vBtn = document.getElementById('form-type-vault');
+      const wBtn = document.getElementById('form-type-wishlist');
+      vBtn.className = status === 'vault'
+        ? 'py-2 rounded-lg text-xs font-bold bg-vault-lime text-black transition-all'
+        : 'py-2 rounded-lg text-xs font-bold text-zinc-400 hover:text-white transition-all';
+      wBtn.className = status === 'wishlist'
+        ? 'py-2 rounded-lg text-xs font-bold bg-vault-purple text-white transition-all'
+        : 'py-2 rounded-lg text-xs font-bold text-zinc-400 hover:text-white transition-all';
+    }
+
+    function openScanModal(defaultStatus = 'vault') {
+      editingCanId = null;
+      currentPhotoDataUrl = '';
+      document.getElementById('scan-modal-title').textContent = 'AI Can Scanner';
+      document.getElementById('can-form').reset();
+      document.getElementById('photo-upload-prompt').classList.remove('hidden');
+      document.getElementById('photo-preview-wrap').classList.add('hidden');
+      document.getElementById('ai-status-banner').classList.add('hidden');
+      document.getElementById('f-count').value = 1;
+      setFormStatus(defaultStatus);
+      setFormRating(4);
+      document.getElementById('scan-modal').classList.remove('hidden');
+    }
+
+    function editCan(id) {
+      const c = cans.find(x => x.id === id);
+      if (!c) return;
+      closeDetailModal();
+      editingCanId = id;
+      currentPhotoDataUrl = c.image;
+      document.getElementById('scan-modal-title').textContent = 'Edit Can Entry';
+      document.getElementById('f-brand').value = c.brand || '';
+      document.getElementById('f-line').value = c.line || '';
+      document.getElementById('f-flavor').value = c.flavor || '';
+      document.getElementById('f-size').value = c.size || '';
+      document.getElementById('f-caffeine').value = c.caffeineMg || '';
+      document.getElementById('f-count').value = c.count || 1;
+      document.getElementById('f-origin').value = c.origin || '';
+      document.getElementById('f-sugar-free').checked = !!c.sugarFree;
+      document.getElementById('f-tags').value = (c.tags || []).join(', ');
+      document.getElementById('f-location').value = c.location || '';
+      document.getElementById('f-notes').value = c.notes || '';
+      setFormStatus(c.status || 'vault');
+      setFormRating(c.rating || 4);
+
+      if (c.image) {
+        document.getElementById('photo-preview-img').src = c.image;
+        document.getElementById('photo-upload-prompt').classList.add('hidden');
+        document.getElementById('photo-preview-wrap').classList.remove('hidden');
+      }
+      document.getElementById('ai-status-banner').classList.add('hidden');
+      document.getElementById('scan-modal').classList.remove('hidden');
+    }
+
+    function closeScanModal() {
+      document.getElementById('scan-modal').classList.add('hidden');
+    }
+
+    // Resize uploaded image so thumbnails stay crisp and lightweight
+    function compressImageToDataURL(file, maxWidth = 720) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = Math.min(1, maxWidth / img.width);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.82));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handlePhotoSelected(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const dataUrl = await compressImageToDataURL(file);
+      currentPhotoDataUrl = dataUrl;
+
+      document.getElementById('photo-preview-img').src = dataUrl;
+      document.getElementById('photo-upload-prompt').classList.add('hidden');
+      document.getElementById('photo-preview-wrap').classList.remove('hidden');
+
+      await analyzeCanWithGemini(dataUrl);
+    }
+
+    async function analyzeCanWithGemini(dataUrl) {
+      const overlay = document.getElementById('ai-scanning-overlay');
+      const banner = document.getElementById('ai-status-banner');
+      overlay.classList.remove('hidden');
+      banner.classList.add('hidden');
+
+      const base64Data = dataUrl.split(',')[1];
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: "Analyze this energy drink can photo. Extract the exact brand, flavor name, line/series (e.g., Ultra, Zero Sugar, Energy), can size (e.g., 16 fl oz or 250 ml), estimated caffeine in mg (number), whether it is sugar free (boolean), origin/region (e.g. USA, Japan, Europe), and 2-4 short taste profile tags." },
+            { inlineData: { mimeType: "image/jpeg", data: base64Data } }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              brand: { type: "STRING" },
+              flavor: { type: "STRING" },
+              line: { type: "STRING" },
+              size: { type: "STRING" },
+              caffeineMg: { type: "NUMBER" },
+              sugarFree: { type: "BOOLEAN" },
+              origin: { type: "STRING" },
+              tags: { type: "ARRAY", items: { type: "STRING" } }
+            }
+          }
+        }
+      };
+
+      const maxRetries = 3;
+      let lastError = null;
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const result = await response.json();
+          const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Empty AI response');
+
+          const info = JSON.parse(text);
+          if (info.brand) document.getElementById('f-brand').value = info.brand;
+          if (info.flavor) document.getElementById('f-flavor').value = info.flavor;
+          if (info.line) document.getElementById('f-line').value = info.line;
+          if (info.size) document.getElementById('f-size').value = info.size;
+          if (info.caffeineMg) document.getElementById('f-caffeine').value = info.caffeineMg;
+          document.getElementById('f-sugar-free').checked = !!info.sugarFree;
+          if (info.origin) document.getElementById('f-origin').value = info.origin;
+          if (Array.isArray(info.tags)) document.getElementById('f-tags').value = info.tags.join(', ');
+
+          banner.textContent = `✓ AI detected: ${info.brand || 'Energy Drink'} — ${info.flavor || 'Flavor'}. Review & save!`;
+          banner.className = 'text-xs font-semibold px-3.5 py-2.5 rounded-xl border bg-vault-lime/10 border-vault-lime/40 text-vault-lime';
+          banner.classList.remove('hidden');
+          overlay.classList.add('hidden');
+          return;
+        } catch (err) {
+          lastError = err;
+          if (attempt < maxRetries - 1) {
+            await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          }
+        }
+      }
+
+      overlay.classList.add('hidden');
+      banner.textContent = 'Photo attached! AI auto-fill was unavailable — please fill in the details below manually.';
+      banner.className = 'text-xs font-semibold px-3.5 py-2.5 rounded-xl border bg-amber-500/10 border-amber-500/40 text-amber-300';
+      banner.classList.remove('hidden');
+    }
+
+    function saveCanForm(event) {
+      event.preventDefault();
+      const brand = document.getElementById('f-brand').value.trim();
+      const flavor = document.getElementById('f-flavor').value.trim();
+      if (!brand || !flavor) return;
+
+      const tagsRaw = document.getElementById('f-tags').value;
+      const tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
+
+      const entry = {
+        id: editingCanId || ('c_' + Date.now()),
+        brand,
+        flavor,
+        line: document.getElementById('f-line').value.trim(),
+        size: document.getElementById('f-size').value.trim() || '16 fl oz',
+        caffeineMg: Number(document.getElementById('f-caffeine').value) || 0,
+        count: Math.max(1, Number(document.getElementById('f-count').value) || 1),
+        origin: document.getElementById('f-origin').value.trim() || 'USA',
+        sugarFree: document.getElementById('f-sugar-free').checked,
+        tags,
+        rating: currentFormRating,
+        location: document.getElementById('f-location').value.trim(),
+        notes: document.getElementById('f-notes').value.trim(),
+        status: currentFormStatus,
+        image: currentPhotoDataUrl || createCanSVG(brand, flavor, '#18181b', '#27272a', '#39ff14'),
+        createdAt: Date.now()
+      };
+
+      if (editingCanId) {
+        const idx = cans.findIndex(c => c.id === editingCanId);
+        if (idx !== -1) cans[idx] = entry;
+        showToast('Can entry updated!');
+      } else {
+        cans.unshift(entry);
+        showToast(entry.status === 'vault' ? `Added ${brand} to Vault!` : `Added ${brand} to Wishlist!`);
+      }
+
+      closeScanModal();
+      switchTab(entry.status);
+    }
+
+    // =========================================================================
+    // Initialize App
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderBrandChips();
+      switchTab('wall');
+    });
+  </script>
+</body>
+</html>
